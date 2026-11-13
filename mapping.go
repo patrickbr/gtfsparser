@@ -1154,27 +1154,6 @@ func createStop(r []string, flds StopFields, feed *Feed, prefix string) (s *gtfs
 	return a, parentId, nil
 }
 
-func reserveStopTime(r []string, flds StopTimeFields, feed *Feed, prefix string) (err error) {
-	defer func() {
-		if r := recover(); r != nil {
-			err = r.(error)
-		}
-	}()
-	var trip *gtfs.Trip
-
-	if val, ok := feed.Trips[prefix+getString(flds.tripId, r, flds.FldName(flds.tripId), true, true, "")]; ok {
-		trip = val
-	} else {
-		panic(&TripNotFoundErr{prefix, getString(flds.tripId, r, flds.FldName(flds.tripId), true, true, "")})
-	}
-
-	if _, ok := feed.Stops[prefix+getString(flds.stopId, r, flds.FldName(flds.stopId), true, true, "")]; ok {
-		trip.StopTimes[0].SetSequence(trip.StopTimes[0].Sequence() + 1)
-	}
-
-	return nil
-}
-
 func createStopTime(r []string, flds *StopTimeFields, feed *Feed, prefix string) (t *gtfs.Trip, stopTimeSeq int, err error) {
 	defer func() {
 		if r := recover(); r != nil {

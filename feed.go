@@ -8,6 +8,8 @@ package gtfsparser
 
 import (
 	// "archive/zip"
+	"bufio"
+	"bytes"
 	"errors"
 	"fmt"
 	"io"
@@ -1273,7 +1275,6 @@ func (feed *Feed) reserveStopTimes(path string, prefix string, filteredTrips map
 		}
 	}()
 
-	var record []string
 	flds := StopTimeFields{
 		tripId:            reader.headeridx.GetFldId("trip_id", -1),
 		stopId:            reader.headeridx.GetFldId("stop_id", -2),
@@ -1289,19 +1290,104 @@ func (feed *Feed) reserveStopTimes(path string, prefix string, filteredTrips map
 		timepoint:         reader.headeridx.GetFldId("timepoint", -12),
 	}
 
+	if flds.tripId < 0 || flds.stopId < 0 {
+		return nil
+	}
+
 	file, e = feed.getFile(path, "stop_times.txt")
 
 	if e != nil {
 		return errors.New("Could not open required file stop_times.txt")
 	}
 
-	reader = NewCsvParser(file, feed.opts.DropErroneous, feed.opts.AssumeCleanCsv && flds.stopHeadsign < 0 && !feed.opts.KeepAddFlds)
+	scanner := bufio.NewScanner(file)
+	scanner.Buffer(make([]byte, 64*1024), 64*1024*1024)
 
-	for record = reader.ParseCsvLine(); record != nil; record = reader.ParseCsvLine() {
-		reserveStopTime(record, flds, feed, prefix)
+	header := true
+
+	// poor man's CSV parser, single goal is to get tripid and stopid
+	// to count length of each trips stops, for exact alloc
+	for scanner.Scan() {
+		line := scanner.Bytes()
+
+		if header {
+			header = false
+			continue
+		}
+
+		tripId := csvField(line, flds.tripId)
+		stopId := csvField(line, flds.stopId)
+
+		if len(tripId) == 0 || len(stopId) == 0 {
+			continue
+		}
+
+		var trip *gtfs.Trip
+		var stopOk bool
+
+		if len(prefix) == 0 {
+			trip = feed.Trips[string(tripId)]
+			_, stopOk = feed.Stops[string(stopId)]
+		} else {
+			trip = feed.Trips[prefix+string(tripId)]
+			_, stopOk = feed.Stops[prefix+string(stopId)]
+		}
+
+		if trip != nil && stopOk {
+			trip.StopTimes[0].SetSequence(trip.StopTimes[0].Sequence() + 1)
+		}
 	}
 
-	return e
+	return nil
+}
+
+func csvField(line []byte, i int) []byte {
+	// simple CSV line parser retruning the raw content of the i'th field
+	for f := 0; ; f++ {
+		line = bytes.TrimLeft(line, " \t")
+
+		var field []byte
+		more := false
+
+		if len(line) > 0 && line[0] == '"' {
+			// quoted field
+			end := 1
+			for {
+				k := bytes.IndexByte(line[end:], '"')
+				if k < 0 {
+					field = line[1:]
+					line = nil
+					break
+				}
+				end += k
+				if end+1 < len(line) && line[end+1] == '"' {
+					end += 2
+					continue
+				}
+				field = line[1:end]
+				line = line[end+1:]
+				if c := bytes.IndexByte(line, ','); c >= 0 {
+					line = line[c+1:]
+					more = true
+				}
+				break
+			}
+		} else if c := bytes.IndexByte(line, ','); c >= 0 {
+			field = line[:c]
+			line = line[c+1:]
+			more = true
+		} else {
+			field = line
+		}
+
+		if f == i {
+			return bytes.TrimSpace(field)
+		}
+
+		if !more {
+			return nil
+		}
+	}
 }
 
 func (feed *Feed) parseStopTimes(path string, prefix string, geofiltered map[string]struct{}, filteredTrips map[string]struct{}) (err error) {
