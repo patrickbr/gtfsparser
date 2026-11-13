@@ -173,8 +173,9 @@ type Feed struct {
 
 	ColOrders ColOrders
 
-	lastTrip  *gtfs.Trip
-	lastShape *gtfs.Shape
+	lastTrip         *gtfs.Trip
+	lastTripFiltered bool
+	lastShape        *gtfs.Shape
 
 	zipFileCloser *zip.ReadCloser
 	curFileHandle *os.File

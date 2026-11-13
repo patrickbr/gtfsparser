@@ -1192,18 +1192,23 @@ func createStopTime(r []string, flds *StopTimeFields, feed *Feed, prefix string)
 	} else {
 		trip = feed.Trips[tripId]
 		feed.lastTrip = trip
+
+		// this trip will later be deleted by the date filter, check only once
+		// per trip (stop times are usually grouped by trip)
+		feed.lastTripFiltered = false
+		if trip != nil && (!feed.opts.DateFilterStart.IsEmpty() || !feed.opts.DateFilterEnd.IsEmpty()) {
+			s := trip.Service
+			feed.lastTripFiltered = (s.IsEmpty() && s.Start_date().IsEmpty() && s.End_date().IsEmpty()) || s.GetFirstActiveDate().IsEmpty()
+		}
 	}
 
 	if trip == nil {
 		panic(&TripNotFoundErr{prefix, getString(flds.tripId, r, flds.FldName(flds.tripId), true, true, "")})
 	}
 
-	if !feed.opts.DateFilterStart.IsEmpty() || !feed.opts.DateFilterEnd.IsEmpty() {
+	if feed.lastTripFiltered {
 		// this trip will later be deleted - dont store stop times for it!
-		s := trip.Service
-		if (s.IsEmpty() && s.Start_date().IsEmpty() && s.End_date().IsEmpty()) || s.GetFirstActiveDate().IsEmpty() {
-			return trip, a.Sequence(), nil
-		}
+		return trip, a.Sequence(), nil
 	}
 
 	if trip.Id != tripId {
