@@ -1388,7 +1388,7 @@ func createShapePoint(r []string, flds ShapeFields, feed *Feed, prefix string) (
 		}
 	}()
 
-	shapeID := prefix + getString(flds.shapeId, r, flds.FldName(flds.shapeId), true, true, "")
+	shapeID := prefix + getString(flds.shapeId, r, "shape_id", true, true, "")
 	var shape *gtfs.Shape
 
 	if feed.lastShape != nil && feed.lastShape.Id == shapeID {
@@ -1403,10 +1403,10 @@ func createShapePoint(r []string, flds ShapeFields, feed *Feed, prefix string) (
 		shape.Points = make(gtfs.ShapePoints, 0, shape.Points[0].Sequence)
 	}
 
-	dist := getNullableFloat(flds.shapeDistTraveled, r, flds.FldName(flds.shapeDistTraveled), feed.opts.UseDefValueOnError, feed)
+	dist := getNullableFloat(flds.shapeDistTraveled, r, "shape_dist_traveled", feed.opts.UseDefValueOnError, feed)
 
-	lat := getFloat(flds.shapePtLat, r, flds.FldName(flds.shapePtLat), true)
-	lon := getFloat(flds.shapePtLon, r, flds.FldName(flds.shapePtLon), true)
+	lat := getFloat(flds.shapePtLat, r, "shape_pt_lat", true)
+	lon := getFloat(flds.shapePtLon, r, "shape_pt_lon", true)
 
 	// check for incorrect coordinates
 	if math.Abs(float64(lat)) > 90 {
@@ -1434,7 +1434,7 @@ func createShapePoint(r []string, flds ShapeFields, feed *Feed, prefix string) (
 	p := gtfs.ShapePoint{
 		Lat:           lat,
 		Lon:           lon,
-		Sequence:      uint32(getRangeInt(flds.shapePtSequence, r, flds.FldName(flds.shapePtSequence), true, 0, int(^uint32(0)))),
+		Sequence:      uint32(getRangeInt(flds.shapePtSequence, r, "shape_pt_sequence", true, 0, int(^uint32(0)))),
 		Dist_traveled: dist,
 	}
 
