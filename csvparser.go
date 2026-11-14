@@ -8,6 +8,7 @@ package gtfsparser
 
 import (
 	"bufio"
+	"bytes"
 	"encoding/csv"
 	"io"
 	"strings"
@@ -29,6 +30,9 @@ type CsvParser struct {
 	headeridx   HeaderIdx
 	ret         map[string]string
 	reader      *csv.Reader
+	lines       *bufio.Reader
+	feeder      *lineFeeder
+	lineBuf     []byte
 	Curline     int
 	silentfail  bool
 	assumeclean bool
@@ -36,18 +40,44 @@ type CsvParser struct {
 	record      []string
 }
 
+type lineFeeder struct {
+	lines *bufio.Reader
+	buf   []byte
+	off   int
+}
+
+func (f *lineFeeder) Read(b []byte) (int, error) {
+	if f.off == len(f.buf) {
+		line, err := f.lines.ReadSlice('\n')
+		if len(line) == 0 {
+			return 0, err
+		}
+		// copy, line is only valid until the next read
+		f.buf = append(f.buf[:0], line...)
+		f.off = 0
+	}
+
+	n := copy(b, f.buf[f.off:])
+	f.off += n
+	return n, nil
+}
+
 // NewCsvParser creates a new CsvParser
 func NewCsvParser(file io.Reader, silentfail bool, assumeclean bool) CsvParser {
-	reader := csv.NewReader(file)
-	reader.TrimLeadingSpace = true
-	reader.LazyQuotes = true
-	reader.FieldsPerRecord = -1
-	reader.ReuseRecord = true
-	p := CsvParser{reader: reader}
+	p := CsvParser{}
 	p.assumeclean = assumeclean
 
 	if p.assumeclean {
 		p.scanner = bufio.NewScanner(file)
+	} else {
+		p.lines = bufio.NewReaderSize(file, 64*1024)
+		p.feeder = &lineFeeder{lines: p.lines}
+		reader := csv.NewReader(p.feeder)
+		reader.TrimLeadingSpace = true
+		reader.LazyQuotes = true
+		reader.FieldsPerRecord = -1
+		reader.ReuseRecord = true
+		p.reader = reader
 	}
 
 	p.parseHeader()
@@ -101,7 +131,7 @@ func (p *CsvParser) ParseCsvLine() []string {
 		return p.splitClean(p.scanner.Text())
 	}
 
-	record, err := p.reader.Read()
+	record, err := p.readRecord()
 
 	// handle byte order marks
 	if len(record) > 0 {
@@ -138,6 +168,69 @@ func (p *CsvParser) ParseCsvLine() []string {
 	}
 
 	return record
+}
+
+// readRecord reads the next record
+func (p *CsvParser) readRecord() ([]string, error) {
+	for {
+		// catch a single line
+		line, err := p.readLine()
+
+		if err != nil {
+			return nil, err
+		}
+
+		// check if there is a quote anywhere
+		if bytes.IndexByte(line, '"') >= 0 {
+			// if yes, use the CSV parser for this line
+			p.feeder.buf = append(p.feeder.buf[:0], line...)
+			p.feeder.off = 0
+			return p.reader.Read()
+		}
+
+		// strip line endings
+		if n := len(line); n > 0 && line[n-1] == '\n' {
+			line = line[:n-1]
+		}
+		if n := len(line); n > 0 && line[n-1] == '\r' {
+			line = line[:n-1]
+		}
+
+		if len(line) == 0 {
+			continue
+		}
+
+		// use the trivial split to get the fields
+		return p.splitClean(string(line)), nil
+	}
+}
+
+// read single line
+func (p *CsvParser) readLine() ([]byte, error) {
+	line, err := p.lines.ReadSlice('\n')
+
+	if err == bufio.ErrBufferFull {
+		// line longer than the buffer
+		p.lineBuf = append(p.lineBuf[:0], line...)
+		for err == bufio.ErrBufferFull {
+			line, err = p.lines.ReadSlice('\n')
+			p.lineBuf = append(p.lineBuf, line...)
+		}
+		line = p.lineBuf
+	}
+
+	if len(line) == 0 {
+		if err == nil {
+			err = io.EOF
+		}
+		return nil, err
+	}
+
+	if err != nil && err != io.EOF {
+		return nil, err
+	}
+
+	return line, nil
 }
 
 func (p *CsvParser) splitClean(line string) []string {
