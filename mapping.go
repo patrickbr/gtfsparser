@@ -1164,7 +1164,7 @@ func createStopTime(r []string, flds *StopTimeFields, feed *Feed, prefix string)
 	a.SetHeadsign(&feed.emptyString)
 	var trip *gtfs.Trip
 
-	tripId := prefix + getString(flds.tripId, r, flds.FldName(flds.tripId), true, true, "")
+	tripId := prefix + getString(flds.tripId, r, "trip_id", true, true, "")
 
 	if feed.lastTrip != nil && feed.lastTrip.Id == tripId {
 		trip = feed.lastTrip
@@ -1181,7 +1181,7 @@ func createStopTime(r []string, flds *StopTimeFields, feed *Feed, prefix string)
 	}
 
 	if trip == nil {
-		panic(&TripNotFoundErr{prefix, getString(flds.tripId, r, flds.FldName(flds.tripId), true, true, "")})
+		panic(&TripNotFoundErr{prefix, getString(flds.tripId, r, "trip_id", true, true, "")})
 	}
 
 	if feed.lastTripFiltered {
@@ -1198,24 +1198,24 @@ func createStopTime(r []string, flds *StopTimeFields, feed *Feed, prefix string)
 		}
 	}
 
-	if val, ok := feed.Stops[prefix+getString(flds.stopId, r, flds.FldName(flds.stopId), true, true, "")]; ok {
+	if val, ok := feed.Stops[prefix+getString(flds.stopId, r, "stop_id", true, true, "")]; ok {
 		a.SetStop(val)
 	} else {
-		panic(&StopNotFoundErr{prefix, getString(flds.stopId, r, flds.FldName(flds.stopId), true, true, "")})
+		panic(&StopNotFoundErr{prefix, getString(flds.stopId, r, "stop_id", true, true, "")})
 	}
 
 	if a.Stop().Location_type != 0 {
 		panic(errors.New("Stop " + a.Stop().Id + " (" + a.Stop().Name + ") has location_type != 0, cannot be used in stop_times.txt!"))
 	}
 
-	a.SetArrival_time(getTime(flds.arrivalTime, r, flds.FldName(flds.arrivalTime)))
-	a.SetDeparture_time(getTime(flds.departureTime, r, flds.FldName(flds.departureTime)))
+	a.SetArrival_time(getTime(flds.arrivalTime, r, "arrival_time"))
+	a.SetDeparture_time(getTime(flds.departureTime, r, "departure_time"))
 
 	if a.Arrival_time().Empty() && !a.Departure_time().Empty() {
 		if feed.opts.UseDefValueOnError {
 			a.SetArrival_time(a.Departure_time())
 		} else {
-			panic(errors.New("Missing arrival time for " + getString(flds.stopId, r, flds.FldName(flds.stopId), true, true, "") + "."))
+			panic(errors.New("Missing arrival time for " + getString(flds.stopId, r, "stop_id", true, true, "") + "."))
 		}
 	}
 
@@ -1223,28 +1223,28 @@ func createStopTime(r []string, flds *StopTimeFields, feed *Feed, prefix string)
 		if feed.opts.UseDefValueOnError {
 			a.SetDeparture_time(a.Arrival_time())
 		} else {
-			panic(errors.New("Missing departure time for " + getString(flds.stopId, r, flds.FldName(flds.stopId), true, true, "") + "."))
+			panic(errors.New("Missing departure time for " + getString(flds.stopId, r, "stop_id", true, true, "") + "."))
 		}
 	}
 
 	if a.Arrival_time().SecondsSinceMidnight() > a.Departure_time().SecondsSinceMidnight() {
-		panic(errors.New("Departure before arrival at stop " + getString(flds.stopId, r, flds.FldName(flds.stopId), true, true, "") + "."))
+		panic(errors.New("Departure before arrival at stop " + getString(flds.stopId, r, "stop_id", true, true, "") + "."))
 	}
 
-	a.SetSequence(getRangeInt(flds.stopSequence, r, flds.FldName(flds.stopSequence), true, 0, gtfs.MaxStopSequence))
+	a.SetSequence(getRangeInt(flds.stopSequence, r, "stop_sequence", true, 0, gtfs.MaxStopSequence))
 
 	if flds.stopHeadsign >= 0 && flds.stopHeadsign < len(r) && len(r[flds.stopHeadsign]) > 0 && r[flds.stopHeadsign] != *trip.Headsign {
 		// only store headsigns that are different to the default trip headsign
 		a.SetHeadsign(feed.internString(internStopHeadsign, r[flds.stopHeadsign]))
 	}
 
-	a.SetPickup_type(uint8(getRangeInt(flds.pickupType, r, flds.FldName(flds.pickupType), false, 0, 3)))
-	a.SetDrop_off_type(uint8(getRangeInt(flds.dropOffType, r, flds.FldName(flds.dropOffType), false, 0, 3)))
-	a.SetContinuous_pickup(uint8(getRangeIntWithDefault(flds.continuousPickup, r, flds.FldName(flds.continuousPickup), 0, 3, 1, feed.opts.UseDefValueOnError, feed)))
-	a.SetContinuous_drop_off(uint8(getRangeIntWithDefault(flds.continuousDropOff, r, flds.FldName(flds.continuousDropOff), 0, 3, 1, feed.opts.UseDefValueOnError, feed)))
-	dist := getNullableFloat(flds.shapeDistTraveled, r, flds.FldName(flds.shapeDistTraveled), feed.opts.UseDefValueOnError, feed)
+	a.SetPickup_type(uint8(getRangeInt(flds.pickupType, r, "pickup_type", false, 0, 3)))
+	a.SetDrop_off_type(uint8(getRangeInt(flds.dropOffType, r, "drop_off_type", false, 0, 3)))
+	a.SetContinuous_pickup(uint8(getRangeIntWithDefault(flds.continuousPickup, r, "continuous_pickup", 0, 3, 1, feed.opts.UseDefValueOnError, feed)))
+	a.SetContinuous_drop_off(uint8(getRangeIntWithDefault(flds.continuousDropOff, r, "continuous_drop_off", 0, 3, 1, feed.opts.UseDefValueOnError, feed)))
+	dist := getNullableFloat(flds.shapeDistTraveled, r, "shape_dist_traveled", feed.opts.UseDefValueOnError, feed)
 	a.SetShape_dist_traveled(dist)
-	a.SetTimepoint(getBool(flds.timepoint, r, flds.FldName(flds.timepoint), false, !a.Arrival_time().Empty() && !a.Departure_time().Empty(), feed.opts.UseDefValueOnError, feed))
+	a.SetTimepoint(getBool(flds.timepoint, r, "timepoint", false, !a.Arrival_time().Empty() && !a.Departure_time().Empty(), feed.opts.UseDefValueOnError, feed))
 
 	if (a.Arrival_time().Empty() || a.Departure_time().Empty()) && a.Timepoint() {
 		locErr := errors.New("Stops with timepoint=1 cannot have empty arrival or departure time")
@@ -2008,6 +2008,13 @@ func getTime(id int, r []string, fldName string) gtfs.Time {
 		return gtfs.Time{Second: int8(-1), Minute: int8(-1), Hour: int16(-1)}
 	}
 
+	// first try standard H:MM:SS setting
+	if t, ok := parseTimeFast(r[id]); ok {
+		return t
+	}
+
+	// only if that fails go through the heuristical cleanup-process below
+
 	// Use strings.Cut here as this function is very hot due to being called from createStopTimes, and splitting would allocate.
 	// This is also the reason for the somewhat clunky variable pre-allocation and error handler structure.
 	var hour, minute, second int64
@@ -2054,6 +2061,30 @@ func getTime(id int, r []string, fldName string) gtfs.Time {
 
 fail:
 	panic(fmt.Errorf("Expected HH:MM:SS time for field '%s', found '%s' (%s)", fldName, errFldPrep(r[id]), e.Error()))
+}
+
+// only successfully parses H:MM:SS formats
+func parseTimeFast(s string) (gtfs.Time, bool) {
+	n := len(s)
+	if n < 7 || n > 10 || s[n-3] != ':' || s[n-6] != ':' {
+		return gtfs.Time{}, false
+	}
+
+	hour := 0
+	for i := 0; i < n-6; i++ {
+		c := s[i] - '0'
+		if c > 9 {
+			return gtfs.Time{}, false
+		}
+		hour = hour*10 + int(c)
+	}
+
+	m1, m2, s1, s2 := s[n-5]-'0', s[n-4]-'0', s[n-2]-'0', s[n-1]-'0'
+	if m1 > 9 || m2 > 9 || s1 > 9 || s2 > 9 {
+		return gtfs.Time{}, false
+	}
+
+	return gtfs.Time{Hour: int16(hour), Minute: int8(m1*10 + m2), Second: int8(s1*10 + s2)}, true
 }
 
 func getNullablePositiveFloat(id int, r []string, flds Fields, ignErrs bool, feed *Feed) float32 {
