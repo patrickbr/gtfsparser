@@ -1176,8 +1176,7 @@ func createStopTime(r []string, flds *StopTimeFields, feed *Feed, prefix string)
 		// per trip (stop times are usually grouped by trip)
 		feed.lastTripFiltered = false
 		if trip != nil && (!feed.opts.DateFilterStart.IsEmpty() || !feed.opts.DateFilterEnd.IsEmpty()) {
-			s := trip.Service
-			feed.lastTripFiltered = (s.IsEmpty() && s.Start_date().IsEmpty() && s.End_date().IsEmpty()) || s.GetFirstActiveDate().IsEmpty()
+			feed.lastTripFiltered = feed.serviceNeverActive(trip.Service)
 		}
 	}
 
@@ -1288,8 +1287,7 @@ func createTrip(r []string, flds TripFields, feed *Feed, prefix string) (t *gtfs
 
 	if !feed.opts.DateFilterStart.IsEmpty() || !feed.opts.DateFilterEnd.IsEmpty() {
 		// this trip will later be deleted - dont store or parse additional fields (strings) for it
-		s := a.Service
-		if (s.IsEmpty() && s.Start_date().IsEmpty() && s.End_date().IsEmpty()) || s.GetFirstActiveDate().IsEmpty() {
+		if feed.serviceNeverActive(a.Service) {
 			toDel = true
 		}
 	}

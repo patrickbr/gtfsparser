@@ -179,6 +179,8 @@ type Feed struct {
 	lastTripFiltered bool
 	lastShape        *gtfs.Shape
 
+	neverActive map[*gtfs.Service]bool
+
 	zipFileCloser *zip.ReadCloser
 	curFileHandle *os.File
 
@@ -367,6 +369,8 @@ func (feed *Feed) PrefixParse(path string, prefix string) error {
 		feed.filterServices(prefix)
 	}
 
+	feed.neverActive = nil
+
 	if feed.opts.DropSingleStopTrips {
 		for _, t := range feed.Trips {
 			if len(t.StopTimes) < 2 {
@@ -414,11 +418,26 @@ func (feed *Feed) internString(slot int, s string) *string {
 	return feed.lastStrings[slot]
 }
 
+func (feed *Feed) serviceNeverActive(s *gtfs.Service) bool {
+	if v, ok := feed.neverActive[s]; ok {
+		return v
+	}
+
+	v := (s.IsEmpty() && s.Start_date().IsEmpty() && s.End_date().IsEmpty()) || s.GetFirstActiveDate().IsEmpty()
+
+	if feed.neverActive == nil {
+		feed.neverActive = make(map[*gtfs.Service]bool)
+	}
+	feed.neverActive[s] = v
+
+	return v
+}
+
 func (feed *Feed) filterServices(prefix string) {
 	toDel := make([]*gtfs.Service, 0)
 	for _, t := range feed.Trips {
 		s := t.Service
-		if (s.IsEmpty() && s.Start_date().IsEmpty() && s.End_date().IsEmpty()) || s.GetFirstActiveDate().IsEmpty() {
+		if feed.serviceNeverActive(s) {
 			feed.DeleteTrip(t.Id)
 			toDel = append(toDel, s)
 		}
