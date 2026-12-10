@@ -1208,8 +1208,15 @@ func createStopTime(r []string, flds *StopTimeFields, feed *Feed, prefix string)
 		panic(errors.New("Stop " + a.Stop().Id + " (" + a.Stop().Name + ") has location_type != 0, cannot be used in stop_times.txt!"))
 	}
 
-	a.SetArrival_time(getTime(flds.arrivalTime, r, "arrival_time"))
-	a.SetDeparture_time(getTime(flds.departureTime, r, "departure_time"))
+	arrTime := getTime(flds.arrivalTime, r, "arrival_time")
+	depTime := getTime(flds.departureTime, r, "departure_time")
+
+	if depTime.Minus(arrTime) > gtfs.MaxStayTime {
+		panic(fmt.Errorf("Max representable stay time in a stop is %d seconds, found %d seconds for field %s", gtfs.MaxStayTime, depTime.Minus(arrTime), "departure_time"))
+	}
+
+	a.SetArrival_time(arrTime)
+	a.SetDeparture_time(depTime)
 
 	if a.Arrival_time().Empty() && !a.Departure_time().Empty() {
 		if feed.opts.UseDefValueOnError {
@@ -1235,7 +1242,7 @@ func createStopTime(r []string, flds *StopTimeFields, feed *Feed, prefix string)
 
 	if flds.stopHeadsign >= 0 && flds.stopHeadsign < len(r) && len(r[flds.stopHeadsign]) > 0 && r[flds.stopHeadsign] != *trip.Headsign {
 		// only store headsigns that are different to the default trip headsign
-		a.SetHeadsign(feed.internString(internStopHeadsign, r[flds.stopHeadsign]))
+		a.SetHeadsign(&r[flds.stopHeadsign])
 	}
 
 	a.SetPickup_type(uint8(getRangeInt(flds.pickupType, r, "pickup_type", false, 0, 3)))
@@ -2009,7 +2016,7 @@ func getTime(id int, r []string, fldName string) gtfs.Time {
 	}
 
 	// first try standard H:MM:SS setting
-	if t, ok := parseTimeFast(r[id]); ok {
+	if t, ok := parseTimeFast(r[id], fldName); ok {
 		return t
 	}
 
@@ -2053,8 +2060,8 @@ func getTime(id int, r []string, fldName string) gtfs.Time {
 		goto fail
 	}
 
-	if hour > 32767 {
-		panic(fmt.Errorf("Max representable time is '32767:59:59', found '%s' for field %s", errFldPrep(r[id]), fldName))
+	if hour > gtfs.MaxHour {
+		panic(fmt.Errorf("Max representable time is '%d:59:59', found '%s' for field %s", gtfs.MaxHour, errFldPrep(r[id]), fldName))
 	}
 
 	return gtfs.Time{Hour: int16(hour), Minute: int8(minute), Second: int8(second)}
@@ -2064,7 +2071,7 @@ fail:
 }
 
 // only successfully parses H:MM:SS formats
-func parseTimeFast(s string) (gtfs.Time, bool) {
+func parseTimeFast(s string, fldName string) (gtfs.Time, bool) {
 	n := len(s)
 	if n < 7 || n > 10 || s[n-3] != ':' || s[n-6] != ':' {
 		return gtfs.Time{}, false
@@ -2077,6 +2084,10 @@ func parseTimeFast(s string) (gtfs.Time, bool) {
 			return gtfs.Time{}, false
 		}
 		hour = hour*10 + int(c)
+	}
+
+	if hour > gtfs.MaxHour {
+		panic(fmt.Errorf("Max representable time is '%d:59:59', found '%d' for field %s", gtfs.MaxHour, hour, fldName))
 	}
 
 	m1, m2, s1, s2 := s[n-5]-'0', s[n-4]-'0', s[n-2]-'0', s[n-1]-'0'

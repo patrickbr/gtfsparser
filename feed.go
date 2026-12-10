@@ -397,7 +397,6 @@ func (feed *Feed) PrefixParse(path string, prefix string) error {
 
 const (
 	internTripHeadsign = iota
-	internStopHeadsign
 	internTripShortName
 	internTripBlockId
 	numInternSlots
