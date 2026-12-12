@@ -1249,8 +1249,12 @@ func createStopTime(r []string, flds *StopTimeFields, feed *Feed, prefix string)
 	a.SetDrop_off_type(uint8(getRangeInt(flds.dropOffType, r, "drop_off_type", false, 0, 3)))
 	a.SetContinuous_pickup(uint8(getRangeIntWithDefault(flds.continuousPickup, r, "continuous_pickup", 0, 3, 1, feed.opts.UseDefValueOnError, feed)))
 	a.SetContinuous_drop_off(uint8(getRangeIntWithDefault(flds.continuousDropOff, r, "continuous_drop_off", 0, 3, 1, feed.opts.UseDefValueOnError, feed)))
-	dist := getNullableFloat(flds.shapeDistTraveled, r, "shape_dist_traveled", feed.opts.UseDefValueOnError, feed)
-	a.SetShape_dist_traveled(dist)
+
+	if !feed.opts.DropShapes {
+		dist := getNullableFloat(flds.shapeDistTraveled, r, "shape_dist_traveled", feed.opts.UseDefValueOnError, feed)
+		a.SetShape_dist_traveled(dist)
+	}
+
 	a.SetTimepoint(getBool(flds.timepoint, r, "timepoint", false, !a.Arrival_time().Empty() && !a.Departure_time().Empty(), feed.opts.UseDefValueOnError, feed))
 
 	if (a.Arrival_time().Empty() || a.Departure_time().Empty()) && a.Timepoint() {
