@@ -1253,6 +1253,8 @@ func createStopTime(r []string, flds *StopTimeFields, feed *Feed, prefix string)
 	if !feed.opts.DropShapes {
 		dist := getNullableFloat(flds.shapeDistTraveled, r, "shape_dist_traveled", feed.opts.UseDefValueOnError, feed)
 		a.SetShape_dist_traveled(dist)
+	} else {
+		a.SetShape_dist_traveled(float32(math.NaN()))
 	}
 
 	a.SetTimepoint(getBool(flds.timepoint, r, "timepoint", false, !a.Arrival_time().Empty() && !a.Departure_time().Empty(), feed.opts.UseDefValueOnError, feed))
