@@ -8,6 +8,8 @@ package gtfsparser
 
 import (
 	"testing"
+
+	"github.com/patrickbr/gtfsparser/gtfs"
 )
 
 func TestFeedParsing(t *testing.T) {
@@ -93,6 +95,27 @@ func TestFeedParsing(t *testing.T) {
 
 	if feedCorAddFlds.ShapesAddFlds["testfield_shp"]["B_shp"][5] != "b" {
 		t.Error("Wrong value for <testfield>")
+	}
+}
+
+func TestDeletePathway(t *testing.T) {
+	feed := NewFeed()
+	const id = "shared"
+	feed.Pathways[id] = &gtfs.Pathway{Id: id}
+	feed.PathwaysAddFlds["label"] = map[string]string{id: "stairs"}
+	fare := &gtfs.FareAttribute{Id: id}
+	feed.FareAttributes[id] = fare
+
+	feed.DeletePathway(id)
+
+	if _, ok := feed.Pathways[id]; ok {
+		t.Error("pathway was not removed")
+	}
+	if _, ok := feed.PathwaysAddFlds["label"][id]; ok {
+		t.Error("pathway label was not removed")
+	}
+	if feed.FareAttributes[id] != fare {
+		t.Error("deleting a pathway removed a fare with the same ID")
 	}
 }
 
