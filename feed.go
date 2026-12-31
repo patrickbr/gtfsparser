@@ -2561,7 +2561,7 @@ func (feed *Feed) warn(e error) {
 }
 
 func (feed *Feed) DeletePathway(id string) {
-	delete(feed.FareAttributes, id)
+	delete(feed.Pathways, id)
 
 	// delete additional fields from CSV
 	for k := range feed.PathwaysAddFlds {
